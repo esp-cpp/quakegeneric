@@ -274,6 +274,10 @@ void Host_ServerFrame (void);
 void Host_InitCommands (void);
 void Host_Init (quakeparms_t *parms);
 void Host_Shutdown(void);
+// the save / load commands' work on a full path (a host's own save slots);
+// false if the game can't be saved now / the file can't be loaded
+qboolean Host_SaveGameToPath (const char *name);
+qboolean Host_LoadGameFromPath (const char *name);
 void Host_Error (char *error, ...);
 void Host_EndGame (char *message, ...);
 void Host_Frame (float time);

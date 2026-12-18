@@ -424,30 +424,9 @@ Host_Savegame_f
 void Host_Savegame_f (void)
 {
 	char	name[256];
-	FILE	*f;
-	int		i;
-	char	comment[SAVEGAME_COMMENT_LENGTH+1];
 
 	if (cmd_source != src_command)
 		return;
-
-	if (!sv.active)
-	{
-		Con_Printf ("Not playing a local game.\n");
-		return;
-	}
-
-	if (cl.intermission)
-	{
-		Con_Printf ("Can't save in intermission.\n");
-		return;
-	}
-
-	if (svs.maxclients != 1)
-	{
-		Con_Printf ("Can't save multiplayer games.\n");
-		return;
-	}
 
 	if (Cmd_Argc() != 2)
 	{
@@ -460,25 +439,59 @@ void Host_Savegame_f (void)
 		Con_Printf ("Relative pathnames are not allowed.\n");
 		return;
 	}
-		
+
+	sprintf (name, "%s/%s", com_gamedir, Cmd_Argv(1));
+	COM_DefaultExtension (name, ".sav");
+	Host_SaveGameToPath (name);
+}
+
+/*
+===============
+Host_SaveGameToPath
+
+The save command's work, on a full path (a host's own save slots): false
+if the game can't be saved now
+===============
+*/
+qboolean Host_SaveGameToPath (const char *name)
+{
+	FILE	*f;
+	int		i;
+	char	comment[SAVEGAME_COMMENT_LENGTH+1];
+
+	if (!sv.active)
+	{
+		Con_Printf ("Not playing a local game.\n");
+		return false;
+	}
+
+	if (cl.intermission)
+	{
+		Con_Printf ("Can't save in intermission.\n");
+		return false;
+	}
+
+	if (svs.maxclients != 1)
+	{
+		Con_Printf ("Can't save multiplayer games.\n");
+		return false;
+	}
+
 	for (i=0 ; i<svs.maxclients ; i++)
 	{
 		if (svs.clients[i].active && (svs.clients[i].edict->v.health <= 0) )
 		{
 			Con_Printf ("Can't savegame with a dead player\n");
-			return;
+			return false;
 		}
 	}
 
-	sprintf (name, "%s/%s", com_gamedir, Cmd_Argv(1));
-	COM_DefaultExtension (name, ".sav");
-	
 	Con_Printf ("Saving game to %s...\n", name);
 	f = fopen (name, "w");
 	if (!f)
 	{
 		Con_Printf ("ERROR: couldn't open.\n");
-		return;
+		return false;
 	}
 	
 	fprintf (f, "%i\n", SAVEGAME_VERSION);
@@ -503,12 +516,15 @@ void Host_Savegame_f (void)
 
 	ED_WriteGlobals (f);
 	for (i=0 ; i<sv.num_edicts ; i++)
+		ED_Write (f, EDICT_NUM(i));	// (no fflush per edict: hundreds of small writes to an SD card)
+	i = ferror (f);
+	if (fclose (f) != 0 || i)
 	{
-		ED_Write (f, EDICT_NUM(i));
-		fflush (f);
+		Con_Printf ("ERROR: couldn't write.\n");
+		return false;
 	}
-	fclose (f);
 	Con_Printf ("done.\n");
+	return true;
 }
 
 
@@ -520,15 +536,6 @@ Host_Loadgame_f
 void Host_Loadgame_f (void)
 {
 	char	name[MAX_OSPATH];
-	FILE	*f;
-	char	mapname[MAX_QPATH];
-	float	time, tfloat;
-	char	str[32768], *start;
-	int		i, r;
-	edict_t	*ent;
-	int		entnum;
-	int		version;
-	float			spawn_parms[NUM_SPAWN_PARMS];
 
 	if (cmd_source != src_command)
 		return;
@@ -548,20 +555,44 @@ void Host_Loadgame_f (void)
 // been used.  The menu calls it before stuffing loadgame command
 //	SCR_BeginLoadingPlaque ();
 
+	Host_LoadGameFromPath (name);
+}
+
+/*
+===============
+Host_LoadGameFromPath
+
+The load command's work, on a full path (a host's own save slots): false
+if the file is not a save the game can load
+===============
+*/
+qboolean Host_LoadGameFromPath (const char *name)
+{
+	FILE	*f;
+	char	mapname[MAX_QPATH];
+	float	time, tfloat;
+	char	str[32768], *start;
+	int		i, r;
+	edict_t	*ent;
+	int		entnum;
+	int		version;
+	float			spawn_parms[NUM_SPAWN_PARMS];
+
+	cls.demonum = -1;		// stop demo loop in case this fails
+
 	Con_Printf ("Loading game from %s...\n", name);
 	f = fopen (name, "r");
 	if (!f)
 	{
 		Con_Printf ("ERROR: couldn't open.\n");
-		return;
+		return false;
 	}
 
-	fscanf (f, "%i\n", &version);
-	if (version != SAVEGAME_VERSION)
+	if (fscanf (f, "%i\n", &version) != 1 || version != SAVEGAME_VERSION)
 	{
 		fclose (f);
 		Con_Printf ("Savegame is version %i, not %i\n", version, SAVEGAME_VERSION);
-		return;
+		return false;
 	}
 	fscanf (f, "%s\n", str);
 	for (i=0 ; i<NUM_SPAWN_PARMS ; i++)
@@ -580,8 +611,9 @@ void Host_Loadgame_f (void)
 
 	if (!sv.active)
 	{
+		fclose (f);
 		Con_Printf ("Couldn't load map\n");
-		return;
+		return false;
 	}
 	sv.paused = true;		// pause until all clients connect
 	sv.loadgame = true;
@@ -654,6 +686,7 @@ void Host_Loadgame_f (void)
 		CL_EstablishConnection ("local");
 		Host_Reconnect_f ();
 	}
+	return true;
 }
 
 //============================================================================

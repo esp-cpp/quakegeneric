@@ -32,8 +32,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 //#define QUAKEGENERIC_RES_Y (200)
 
 
+// (a port may pick its own size: -DQUAKEGENERIC_RES_X=... -DQUAKEGENERIC_RES_Y=...)
+#ifndef QUAKEGENERIC_RES_X
 #define QUAKEGENERIC_RES_X 512
+#endif
+#ifndef QUAKEGENERIC_RES_Y
 #define QUAKEGENERIC_RES_Y 300
+#endif
 
 #define QUAKEGENERIC_JOY_MAX_AXES 6
 #define QUAKEGENERIC_JOY_AXIS_X 0
