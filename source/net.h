@@ -19,17 +19,19 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 // net.h -- quake's interface to the networking layer
 
+#if !defined(QUAKEGENERIC_NO_SOCKETS)
 #include <socket.h>
 
 
 #define qsockaddr sockaddr
-/*
+#else
+// (a port without sockets: the loopback driver only)
 struct qsockaddr
 {
-	sa_family_t sa_family;
+	short sa_family;
 	unsigned char sa_data[14];
 };
-*/
+#endif
 
 #define	NET_NAMELEN			64
 
