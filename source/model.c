@@ -346,6 +346,28 @@ model_t *Mod_ForName (char *name, qboolean crash)
 */
 
 byte	*mod_base;
+int		mod_bspversion;		// BSPVERSION, BSP2VERSION_BSP2 or BSP2VERSION_2PSB
+
+// a BSP2 map's 32-bit numbers in the engine's 16-bit fields: they have to
+// fit (a map within a BSP29 map's limits, in the later format)
+static int Mod_Fit (int value, int min, int max, char *what)
+{
+	if (value < min || value > max)
+		Sys_Error ("%s: %s %i is beyond this engine's limit (%i)", loadmodel->name, what, value, value < min ? min : max);
+	return value;
+}
+
+static short Mod_BoundMin (float f)
+{
+	f = floorf (f);
+	return f < -32768 ? -32768 : f > 32767 ? 32767 : (short)f;
+}
+
+static short Mod_BoundMax (float f)
+{
+	f = ceilf (f);
+	return f < -32768 ? -32768 : f > 32767 ? 32767 : (short)f;
+}
 
 
 /*
@@ -623,6 +645,25 @@ void Mod_LoadEdges (lump_t *l)
 	medge_t *out;
 	int 	i, count;
 
+	if (mod_bspversion != BSPVERSION)
+	{
+		dl2edge_t *in2 = (void *)(mod_base + l->fileofs);
+		if (l->filelen % sizeof(*in2))
+			Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+		count = l->filelen / sizeof(*in2);
+		out = Hunk_AllocName ( (count + 1) * sizeof(*out), loadname);
+
+		loadmodel->edges = out;
+		loadmodel->numedges = count;
+
+		for ( i=0 ; i<count ; i++, in2++, out++)
+		{
+			out->v[0] = Mod_Fit (LittleLong(in2->v[0]), 0, 65535, "vertex");
+			out->v[1] = Mod_Fit (LittleLong(in2->v[1]), 0, 65535, "vertex");
+		}
+		return;
+	}
+
 	in = (void *)(mod_base + l->fileofs);
 	if (l->filelen % sizeof(*in))
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
@@ -767,41 +808,62 @@ Mod_LoadFaces
 void Mod_LoadFaces (lump_t *l)
 {
 	dface_t		*in;
+	dl2face_t	*in2;
 	msurface_t 	*out;
 	int			i, count, surfnum;
-	int			planenum, side;
+	int			planenum, side, texinfo, lightofs;
+	byte		*styles;
+	qboolean	bsp2 = mod_bspversion != BSPVERSION;
+	int			size = bsp2 ? sizeof(*in2) : sizeof(*in);
 
 	in = (void *)(mod_base + l->fileofs);
-	if (l->filelen % sizeof(*in))
+	in2 = (void *)(mod_base + l->fileofs);
+	if (l->filelen % size)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
-	count = l->filelen / sizeof(*in);
+	count = l->filelen / size;
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
 
 	loadmodel->surfaces = out;
 	loadmodel->numsurfaces = count;
 
-	for ( surfnum=0 ; surfnum<count ; surfnum++, in++, out++)
+	for ( surfnum=0 ; surfnum<count ; surfnum++, in++, in2++, out++)
 	{
-		out->firstedge = LittleLong(in->firstedge);
-		out->numedges = LittleShort(in->numedges);		
+		if (bsp2)
+		{
+			out->firstedge = LittleLong(in2->firstedge);
+			out->numedges = LittleLong(in2->numedges);
+			planenum = LittleLong(in2->planenum);
+			side = LittleLong(in2->side);
+			texinfo = LittleLong(in2->texinfo);
+			styles = in2->styles;
+			lightofs = LittleLong(in2->lightofs);
+		}
+		else
+		{
+			out->firstedge = LittleLong(in->firstedge);
+			out->numedges = LittleShort(in->numedges);
+			planenum = LittleShort(in->planenum);
+			side = LittleShort(in->side);
+			texinfo = LittleShort (in->texinfo);
+			styles = in->styles;
+			lightofs = LittleLong(in->lightofs);
+		}
 		out->flags = 0;
 
-		planenum = LittleShort(in->planenum);
-		side = LittleShort(in->side);
 		if (side)
 			out->flags |= SURF_PLANEBACK;			
 
 		out->plane = loadmodel->planes + planenum;
 
-		out->texinfo = loadmodel->texinfo + LittleShort (in->texinfo);
+		out->texinfo = loadmodel->texinfo + texinfo;
 
 		CalcSurfaceExtents (out);
 				
 	// lighting info
 
 		for (i=0 ; i<MAXLIGHTMAPS ; i++)
-			out->styles[i] = in->styles[i];
-		i = LittleLong(in->lightofs);
+			out->styles[i] = styles[i];
+		i = lightofs;
 		if (i == -1)
 			out->samples = NULL;
 		else
@@ -850,36 +912,77 @@ Mod_LoadNodes
 */
 void Mod_LoadNodes (lump_t *l)
 {
-	int			i, j, count, p;
+	int			i, j, count, p, size;
 	dnode_t		*in;
+	dl1node_t	*in1;
+	dl2node_t	*in2;
 	mnode_t 	*out;
 
+	size = mod_bspversion == BSP2VERSION_BSP2 ? sizeof(*in2) :
+		mod_bspversion == BSP2VERSION_2PSB ? sizeof(*in1) : sizeof(*in);
 	in = (void *)(mod_base + l->fileofs);
-	if (l->filelen % sizeof(*in))
+	in1 = (void *)(mod_base + l->fileofs);
+	in2 = (void *)(mod_base + l->fileofs);
+	if (l->filelen % size)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
-	count = l->filelen / sizeof(*in);
+	count = l->filelen / size;
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
 
 	loadmodel->nodes = out;
 	loadmodel->numnodes = count;
 
-	for ( i=0 ; i<count ; i++, in++, out++)
+	for ( i=0 ; i<count ; i++, in++, in1++, in2++, out++)
 	{
-		for (j=0 ; j<3 ; j++)
-		{
-			out->minmaxs[j] = LittleShort (in->mins[j]);
-			out->minmaxs[3+j] = LittleShort (in->maxs[j]);
-		}
-	
-		p = LittleLong(in->planenum);
-		out->plane = loadmodel->planes + p;
+		int		children[2];
 
-		out->firstsurface = LittleShort (in->firstface);
-		out->numsurfaces = LittleShort (in->numfaces);
+		if (mod_bspversion == BSP2VERSION_BSP2)
+		{
+			for (j=0 ; j<3 ; j++)
+			{
+				out->minmaxs[j] = Mod_BoundMin (LittleFloat (in2->mins[j]));
+				out->minmaxs[3+j] = Mod_BoundMax (LittleFloat (in2->maxs[j]));
+			}
+			p = LittleLong(in2->planenum);
+			out->firstsurface = Mod_Fit (LittleLong (in2->firstface), 0, 65535, "surface");
+			out->numsurfaces = Mod_Fit (LittleLong (in2->numfaces), 0, 65535, "surface count");
+			children[0] = LittleLong (in2->children[0]);
+			children[1] = LittleLong (in2->children[1]);
+		}
+		else if (mod_bspversion == BSP2VERSION_2PSB)
+		{
+			for (j=0 ; j<3 ; j++)
+			{
+				out->minmaxs[j] = LittleShort (in1->mins[j]);
+				out->minmaxs[3+j] = LittleShort (in1->maxs[j]);
+			}
+			p = LittleLong(in1->planenum);
+			out->firstsurface = Mod_Fit (LittleLong (in1->firstface), 0, 65535, "surface");
+			out->numsurfaces = Mod_Fit (LittleLong (in1->numfaces), 0, 65535, "surface count");
+			children[0] = LittleLong (in1->children[0]);
+			children[1] = LittleLong (in1->children[1]);
+		}
+		else
+		{
+			for (j=0 ; j<3 ; j++)
+			{
+				out->minmaxs[j] = LittleShort (in->mins[j]);
+				out->minmaxs[3+j] = LittleShort (in->maxs[j]);
+			}
+			p = LittleLong(in->planenum);
+			out->firstsurface = LittleShort (in->firstface);
+			out->numsurfaces = LittleShort (in->numfaces);
+			children[0] = LittleShort (in->children[0]);
+			children[1] = LittleShort (in->children[1]);
+		}
+
+		out->plane = loadmodel->planes + p;
 		
 		for (j=0 ; j<2 ; j++)
 		{
-			p = LittleShort (in->children[j]);
+			p = children[j];
+			// (a BSP2 map's 32-bit indices: within the map's nodes and leafs)
+			if (p >= count || -1 - p >= loadmodel->numleafs)
+				Sys_Error ("Mod_LoadNodes: bad child %i in %s", p, loadmodel->name);
 			if (p >= 0)
 				out->children[j] = loadmodel->nodes + p;
 			else
@@ -898,34 +1001,77 @@ Mod_LoadLeafs
 void Mod_LoadLeafs (lump_t *l)
 {
 	dleaf_t 	*in;
+	dl1leaf_t	*in1;
+	dl2leaf_t	*in2;
 	mleaf_t 	*out;
-	int			i, j, count, p;
+	int			i, j, count, p, size;
+	unsigned int	first, num;
+	byte		*ambient;
 
+	size = mod_bspversion == BSP2VERSION_BSP2 ? sizeof(*in2) :
+		mod_bspversion == BSP2VERSION_2PSB ? sizeof(*in1) : sizeof(*in);
 	in = (void *)(mod_base + l->fileofs);
-	if (l->filelen % sizeof(*in))
+	in1 = (void *)(mod_base + l->fileofs);
+	in2 = (void *)(mod_base + l->fileofs);
+	if (l->filelen % size)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
-	count = l->filelen / sizeof(*in);
+	count = l->filelen / size;
+	// (a map's visibility is decompressed into buffers of MAX_MAP_LEAFS bits:
+	// Mod_DecompressVis, mod_novis, the server's fatpvs and checkpvs)
+	if (count > MAX_MAP_LEAFS)
+		Sys_Error ("Mod_LoadLeafs: %s has %i leafs, this engine at most %i", loadmodel->name, count, MAX_MAP_LEAFS);
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
 
 	loadmodel->leafs = out;
 	loadmodel->numleafs = count;
 
-	for ( i=0 ; i<count ; i++, in++, out++)
+	for ( i=0 ; i<count ; i++, in++, in1++, in2++, out++)
 	{
-		for (j=0 ; j<3 ; j++)
+		if (mod_bspversion == BSP2VERSION_BSP2)
 		{
-			out->minmaxs[j] = LittleShort (in->mins[j]);
-			out->minmaxs[3+j] = LittleShort (in->maxs[j]);
+			for (j=0 ; j<3 ; j++)
+			{
+				out->minmaxs[j] = Mod_BoundMin (LittleFloat (in2->mins[j]));
+				out->minmaxs[3+j] = Mod_BoundMax (LittleFloat (in2->maxs[j]));
+			}
+			out->contents = LittleLong(in2->contents);
+			first = LittleLong(in2->firstmarksurface);
+			num = LittleLong(in2->nummarksurfaces);
+			p = LittleLong(in2->visofs);
+			ambient = in2->ambient_level;
 		}
+		else if (mod_bspversion == BSP2VERSION_2PSB)
+		{
+			for (j=0 ; j<3 ; j++)
+			{
+				out->minmaxs[j] = LittleShort (in1->mins[j]);
+				out->minmaxs[3+j] = LittleShort (in1->maxs[j]);
+			}
+			out->contents = LittleLong(in1->contents);
+			first = LittleLong(in1->firstmarksurface);
+			num = LittleLong(in1->nummarksurfaces);
+			p = LittleLong(in1->visofs);
+			ambient = in1->ambient_level;
+		}
+		else
+		{
+			for (j=0 ; j<3 ; j++)
+			{
+				out->minmaxs[j] = LittleShort (in->mins[j]);
+				out->minmaxs[3+j] = LittleShort (in->maxs[j]);
+			}
+			out->contents = LittleLong(in->contents);
+			first = (unsigned short)LittleShort(in->firstmarksurface);
+			num = (unsigned short)LittleShort(in->nummarksurfaces);
+			p = LittleLong(in->visofs);
+			ambient = in->ambient_level;
+		}
+		if (first > loadmodel->nummarksurfaces || num > loadmodel->nummarksurfaces - first)
+			Sys_Error ("Mod_LoadLeafs: bad marksurfaces in %s", loadmodel->name);
 
-		p = LittleLong(in->contents);
-		out->contents = p;
-
-		out->firstmarksurface = loadmodel->marksurfaces +
-			LittleShort(in->firstmarksurface);
-		out->nummarksurfaces = LittleShort(in->nummarksurfaces);
+		out->firstmarksurface = loadmodel->marksurfaces + first;
+		out->nummarksurfaces = num;
 		
-		p = LittleLong(in->visofs);
 		if (p == -1)
 			out->compressed_vis = NULL;
 		else
@@ -933,7 +1079,7 @@ void Mod_LoadLeafs (lump_t *l)
 		out->efrags = NULL;
 		
 		for (j=0 ; j<4 ; j++)
-			out->ambient_sound_level[j] = in->ambient_level[j];
+			out->ambient_sound_level[j] = ambient[j];
 	}	
 }
 
@@ -945,13 +1091,17 @@ Mod_LoadClipnodes
 void Mod_LoadClipnodes (lump_t *l)
 {
 	dclipnode_t *in, *out;
+	dl2clipnode_t *in2;
 	int			i, count;
 	hull_t		*hull;
+	qboolean	bsp2 = mod_bspversion != BSPVERSION;
+	int			size = bsp2 ? sizeof(*in2) : sizeof(*in);
 
 	in = (void *)(mod_base + l->fileofs);
-	if (l->filelen % sizeof(*in))
+	in2 = (void *)(mod_base + l->fileofs);
+	if (l->filelen % size)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
-	count = l->filelen / sizeof(*in);
+	count = l->filelen / size;
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
 
 	loadmodel->clipnodes = out;
@@ -981,11 +1131,20 @@ void Mod_LoadClipnodes (lump_t *l)
 	hull->clip_maxs[1] = 32;
 	hull->clip_maxs[2] = 64;
 
-	for (i=0 ; i<count ; i++, out++, in++)
+	for (i=0 ; i<count ; i++, out++, in++, in2++)
 	{
-		out->planenum = LittleLong(in->planenum);
-		out->children[0] = LittleShort(in->children[0]);
-		out->children[1] = LittleShort(in->children[1]);
+		if (bsp2)
+		{
+			out->planenum = LittleLong(in2->planenum);
+			out->children[0] = Mod_Fit (LittleLong(in2->children[0]), -32768, 32767, "clipnode");
+			out->children[1] = Mod_Fit (LittleLong(in2->children[1]), -32768, 32767, "clipnode");
+		}
+		else
+		{
+			out->planenum = LittleLong(in->planenum);
+			out->children[0] = LittleShort(in->children[0]);
+			out->children[1] = LittleShort(in->children[1]);
+		}
 	}
 }
 
@@ -1023,7 +1182,7 @@ void Mod_MakeHull0 (void)
 			if (child->contents < 0)
 				out->children[j] = child->contents;
 			else
-				out->children[j] = child - loadmodel->nodes;
+				out->children[j] = Mod_Fit (child - loadmodel->nodes, 0, 32767, "node");
 		}
 	}
 }
@@ -1037,12 +1196,16 @@ void Mod_LoadMarksurfaces (lump_t *l)
 {	
 	int		i, j, count;
 	short		*in;
+	unsigned int	*in2;
 	msurface_t **out;
+	qboolean	bsp2 = mod_bspversion != BSPVERSION;
+	int			size = bsp2 ? sizeof(*in2) : sizeof(*in);
 	
 	in = (void *)(mod_base + l->fileofs);
-	if (l->filelen % sizeof(*in))
+	in2 = (void *)(mod_base + l->fileofs);
+	if (l->filelen % size)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
-	count = l->filelen / sizeof(*in);
+	count = l->filelen / size;
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
 
 	loadmodel->marksurfaces = out;
@@ -1050,8 +1213,8 @@ void Mod_LoadMarksurfaces (lump_t *l)
 
 	for ( i=0 ; i<count ; i++)
 	{
-		j = LittleShort(in[i]);
-		if (j >= loadmodel->numsurfaces)
+		j = bsp2 ? (int)LittleLong(in2[i]) : (unsigned short)LittleShort(in[i]);
+		if (j < 0 || j >= loadmodel->numsurfaces)
 			Sys_Error ("Mod_ParseMarksurfaces: bad surface number");
 		out[i] = loadmodel->surfaces + j;
 	}
@@ -1152,8 +1315,9 @@ void Mod_LoadBrushModel (model_t *mod, void *buffer)
 	header = (dheader_t *)buffer;
 
 	i = LittleLong (header->version);
-	if (i != BSPVERSION)
+	if (i != BSPVERSION && i != BSP2VERSION_BSP2 && i != BSP2VERSION_2PSB)
 		Sys_Error ("Mod_LoadBrushModel: %s has wrong version number (%i should be %i)", mod->name, i, BSPVERSION);
+	mod_bspversion = i;
 
 // swap all the lumps
 	mod_base = (byte *)header;

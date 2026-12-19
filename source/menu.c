@@ -1607,6 +1607,7 @@ void M_Quit_Key (int key)
 
 	case 'Y':
 	case 'y':
+	case K_ENTER:	// (a game pad's, which has no y)
 		key_dest = key_console;
 		Host_Quit_f ();
 		break;
@@ -2927,6 +2928,8 @@ void M_Init (void)
 	Cmd_AddCommand ("togglemenu", M_ToggleMenu_f);
 
 	Cmd_AddCommand ("menu_main", M_Menu_Main_f);
+	// (the 2021 release's ending asks for its credits: the main menu here)
+	Cmd_AddCommand ("menu_credits", M_Menu_Main_f);
 	Cmd_AddCommand ("menu_singleplayer", M_Menu_SinglePlayer_f);
 	Cmd_AddCommand ("menu_load", M_Menu_Load_f);
 	Cmd_AddCommand ("menu_save", M_Menu_Save_f);

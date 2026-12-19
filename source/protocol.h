@@ -130,6 +130,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #define svc_cutscene		34
 
+#define svc_achievement		52		// [string] id (the 2021 release's QuakeC; ignored here)
+
 //
 // client to server
 //

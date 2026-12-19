@@ -33,6 +33,7 @@ quakegeneric_sources = [
 	'source/in_null.c',
 	'source/keys.c',
 	'source/mathlib.c',
+	'source/loc.c',
 	'source/menu.c',
 	'source/model.c',
 	'source/net_loop.c',

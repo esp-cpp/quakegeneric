@@ -53,6 +53,7 @@ OBJECTS = \
 	host.o \
 	in_null.o \
 	keys.o \
+	loc.o \
 	mathlib.o \
 	menu.o \
 	model.o \

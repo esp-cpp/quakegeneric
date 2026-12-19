@@ -52,6 +52,7 @@ set(QUAKEGENERIC_SOURCES
 	${PROJECT_SOURCE_DIR}/source/host.c
 	${PROJECT_SOURCE_DIR}/source/in_null.c
 	${PROJECT_SOURCE_DIR}/source/keys.c
+	${PROJECT_SOURCE_DIR}/source/loc.c
 	${PROJECT_SOURCE_DIR}/source/mathlib.c
 	${PROJECT_SOURCE_DIR}/source/menu.c
 	${PROJECT_SOURCE_DIR}/source/model.c

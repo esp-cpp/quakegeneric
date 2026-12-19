@@ -227,6 +227,7 @@ typedef struct
 #include "menu.h"
 #include "crc.h"
 #include "cdaudio.h"
+#include "loc.h"
 
 //=============================================================================
 

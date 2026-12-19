@@ -122,6 +122,36 @@ void SCR_EraseCenterString (void)
 	Draw_TileClear (0, y,vid.width, 8*scr_erase_lines);
 }
 
+/*
+==============
+SCR_FinaleFinished
+
+Whether the finale's text has all been typed out (the 2021 release's
+QuakeC asks, finaleFinished(), before its ending moves on)
+==============
+*/
+qboolean SCR_FinaleFinished (void)
+{
+	int		chars, l;
+	char	*s;
+
+	if (cls.state != ca_connected || !cl.intermission)
+		return true;
+	// (the characters SCR_DrawCenterString types out: 40 a line at most)
+	chars = 0;
+	for (s = scr_centerstring ; *s ; )
+	{
+		for (l = 0 ; l < 40 && s[l] && s[l] != '\n' ; l++)
+			;
+		chars += l;
+		while (*s && *s != '\n')
+			s++;
+		if (*s)
+			s++;
+	}
+	return scr_printspeed.value * (cl.time - scr_centertime_start) >= chars;
+}
+
 void SCR_DrawCenterString (void)
 {
 	char	*start;

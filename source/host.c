@@ -77,6 +77,10 @@ cvar_t	pausable = {"pausable","1"};
 
 cvar_t	temp1 = {"temp1","0"};
 
+// the 2021 release's QuakeC keeps its campaign's state here, setting it every
+// frame (unknown, every frame would print that it is)
+cvar_t	campaign = {"campaign","0"};
+
 
 /*
 ================
@@ -225,6 +229,7 @@ void Host_InitLocal (void)
 	Cvar_RegisterVariable (&pausable);
 
 	Cvar_RegisterVariable (&temp1);
+	Cvar_RegisterVariable (&campaign);
 
 	Host_FindMaxClients ();
 	
@@ -805,6 +810,7 @@ void Host_Init (quakeparms_t *parms)
 	COM_Init (parms->basedir);
 	Host_InitLocal ();
 	W_LoadWadFile ("gfx.wad");
+	LOC_Init ();
 	Key_Init ();
 	Con_Init ();
 	M_Init ();

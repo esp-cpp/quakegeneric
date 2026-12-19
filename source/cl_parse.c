@@ -237,7 +237,7 @@ void CL_ParseServerInfo (void)
 
 // parse signon message
 	str = MSG_ReadString ();
-	strncpy (cl.levelname, str, sizeof(cl.levelname)-1);
+	strncpy (cl.levelname, LOC_GetString (str), sizeof(cl.levelname)-1);
 
 // seperate the printfs so the server message can have a color
 	Con_Printf("\n\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\37\n\n");
@@ -736,7 +736,7 @@ void CL_ParseServerMessage (void)
 			continue;
 		}
 
-		SHOWNET(svc_strings[cmd]);
+		SHOWNET(cmd < sizeof(svc_strings)/sizeof(svc_strings[0]) ? svc_strings[cmd] : "?");
 	
 	// other commands
 		switch (cmd)
@@ -769,11 +769,11 @@ void CL_ParseServerMessage (void)
 			Host_EndGame ("Server disconnected\n");
 
 		case svc_print:
-			Con_Printf ("%s", MSG_ReadString ());
+			Con_Printf ("%s", LOC_GetString (MSG_ReadString ()));
 			break;
 			
 		case svc_centerprint:
-			SCR_CenterPrint (MSG_ReadString ());
+			SCR_CenterPrint ((char *)LOC_GetString (MSG_ReadString ()));
 			break;
 			
 		case svc_stufftext:
@@ -917,14 +917,18 @@ void CL_ParseServerMessage (void)
 			cl.intermission = 2;
 			cl.completed_time = cl.time;
 			vid.recalc_refdef = true;	// go to full screen
-			SCR_CenterPrint (MSG_ReadString ());			
+			SCR_CenterPrint ((char *)LOC_GetString (MSG_ReadString ()));
+			break;
+
+		case svc_achievement:
+			MSG_ReadString ();
 			break;
 
 		case svc_cutscene:
 			cl.intermission = 3;
 			cl.completed_time = cl.time;
 			vid.recalc_refdef = true;	// go to full screen
-			SCR_CenterPrint (MSG_ReadString ());			
+			SCR_CenterPrint ((char *)LOC_GetString (MSG_ReadString ()));
 			break;
 
 		case svc_sellscreen:
