@@ -32,14 +32,34 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 char *PF_VarString (int	first)
 {
-	int		i;
-	static char out[256];
-	
+	int		i, count;
+	static char out[1024];
+	const char	*format, *args[8], *s;
+	size_t	len;
+
 	out[0] = 0;
+	if (first >= pr_argc)
+		return out;
+
+	// the 2021 release's QuakeC: a "$key" is the localization file's text,
+	// and the first string can be a format for the rest ("{0} was ...")
+	format = LOC_GetString (G_STRING((OFS_PARM0+first*3)));
+	if (LOC_HasPlaceholders (format))
+	{
+		count = 0;
+		for (i=first+1 ; i<pr_argc && count < 8 ; i++)
+			args[count++] = G_STRING((OFS_PARM0+i*3));
+		LOC_Format (format, args, count, out, sizeof(out));
+		return out;
+	}
+
+	len = 0;
 	for (i=first ; i<pr_argc ; i++)
 	{
-		strcat (out, G_STRING((OFS_PARM0+i*3)));
+		for (s = LOC_GetString (G_STRING((OFS_PARM0+i*3))) ; *s && len < sizeof(out)-1 ; s++)
+			out[len++] = *s;
 	}
+	out[len] = 0;
 	return out;
 }
 
@@ -1520,6 +1540,44 @@ void PF_Fixme (void)
 	PR_RunError ("unimplemented bulitin");
 }
 
+/*
+==============
+PF_finalefinished
+
+float() finaleFinished: the 2021 release's ending waits on it before its
+credits: whether the finale's text has all been typed out
+==============
+*/
+void PF_finalefinished (void)
+{
+	G_FLOAT(OFS_RETURN) = SCR_FinaleFinished ();
+}
+
+/*
+==============
+PF_localsound
+
+localsound(clientent, sample): a sound only that player hears
+==============
+*/
+void PF_localsound (void)
+{
+	char		*sample;
+	client_t	*client;
+	int			entnum;
+
+	entnum = G_EDICTNUM(OFS_PARM0);
+	sample = G_STRING(OFS_PARM1);
+	if (entnum < 1 || entnum > svs.maxclients)
+	{
+		Con_Printf ("tried to localsound to a non-client\n");
+		return;
+	}
+	client = &svs.clients[entnum-1];
+	MSG_WriteChar (&client->message, svc_stufftext);
+	MSG_WriteString (&client->message, va("play %s\n", sample));
+}
+
 builtin_t pr_builtin[] =
 {
 PF_Fixme,
@@ -1608,7 +1666,10 @@ PF_precache_model,
 PF_precache_sound,		// precache_sound2 is different only for qcc
 PF_precache_file,
 
-PF_setspawnparms
+PF_setspawnparms,
+
+PF_finalefinished,	// float() finaleFinished = #79 (the 2021 release's QuakeC)
+PF_localsound		// void(entity client, string sample) localsound = #80
 };
 
 builtin_t *pr_builtins = pr_builtin;
