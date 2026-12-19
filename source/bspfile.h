@@ -224,6 +224,78 @@ typedef struct
 	byte		ambient_level[NUM_AMBIENTS];
 } dleaf_t;
 
+// BSP2 ("BSP2"), the later maps' format (the 2021 release's Dimension of the
+// Past, ...): the same lumps, with 32-bit counts and indices in the nodes,
+// leafs, clipnodes, edges, faces and marksurfaces, and float bounds. "2PSB",
+// its first form, has short bounds. The engine keeps its own structures:
+// a map has to fit them (a BSP29 map's limits) still.
+#define BSP2VERSION_2PSB	(('B' << 24) | ('S' << 16) | ('P' << 8) | '2')
+#define BSP2VERSION_BSP2	(('2' << 24) | ('P' << 16) | ('S' << 8) | 'B')
+
+typedef struct
+{
+	int			planenum;
+	int			children[2];
+	short		mins[3];
+	short		maxs[3];
+	unsigned int	firstface;
+	unsigned int	numfaces;
+} dl1node_t;		// 2PSB
+
+typedef struct
+{
+	int			planenum;
+	int			children[2];
+	float		mins[3];
+	float		maxs[3];
+	unsigned int	firstface;
+	unsigned int	numfaces;
+} dl2node_t;		// BSP2
+
+typedef struct
+{
+	int			planenum;
+	int			children[2];
+} dl2clipnode_t;
+
+typedef struct
+{
+	unsigned int	v[2];
+} dl2edge_t;
+
+typedef struct
+{
+	int			planenum;
+	int			side;
+	int			firstedge;
+	int			numedges;
+	int			texinfo;
+	byte		styles[MAXLIGHTMAPS];
+	int			lightofs;
+} dl2face_t;
+
+typedef struct
+{
+	int			contents;
+	int			visofs;
+	short		mins[3];
+	short		maxs[3];
+	unsigned int	firstmarksurface;
+	unsigned int	nummarksurfaces;
+	byte		ambient_level[NUM_AMBIENTS];
+} dl1leaf_t;		// 2PSB
+
+typedef struct
+{
+	int			contents;
+	int			visofs;
+	float		mins[3];
+	float		maxs[3];
+	unsigned int	firstmarksurface;
+	unsigned int	nummarksurfaces;
+	byte		ambient_level[NUM_AMBIENTS];
+} dl2leaf_t;		// BSP2
+
 
 //============================================================================
 
