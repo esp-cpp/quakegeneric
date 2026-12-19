@@ -34,6 +34,16 @@ static int LOC_Compare (const void *a, const void *b)
 	return strcmp (((const locentry_t *)a)->key, ((const locentry_t *)b)->key);
 }
 
+// the order to sort in: by key, a key the file has twice in the file's order
+// (the first one is the one used, as other engines do)
+static int LOC_CompareSort (const void *a, const void *b)
+{
+	const locentry_t	*x = a, *y = b;
+	int					c = strcmp (x->key, y->key);
+
+	return c ? c : x->key < y->key ? -1 : x->key > y->key;
+}
+
 // the UTF-8 the file has as Quake's characters (it is ASCII but for a few
 // quotes and the like)
 static void LOC_FromUTF8 (char *s)
@@ -71,7 +81,7 @@ static void LOC_FromUTF8 (char *s)
 // is none
 static qboolean LOC_ParseLine (char *line, char **key, char **text)
 {
-	char	*p = line, *out;
+	char	*p = line, *out, *end;
 
 	while (*p == ' ' || *p == '\t')
 		p++;
@@ -80,13 +90,12 @@ static qboolean LOC_ParseLine (char *line, char **key, char **text)
 	*key = p;
 	while (*p && *p != ' ' && *p != '\t' && *p != '=')
 		p++;
-	if (!*p)
-		return false;
-	*p++ = 0;
+	end = p;
 	while (*p == ' ' || *p == '\t')
 		p++;
 	if (*p++ != '=')
 		return false;	// (a <platform list>: another platform's)
+	*end = 0;
 	while (*p == ' ' || *p == '\t')
 		p++;
 	if (*p++ != '"')
@@ -115,6 +124,8 @@ void LOC_Init (void)
 	file = (char *)COM_LoadHunkFile ("localization/loc_english.txt");
 	if (!file)
 		return;
+	if ((byte)file[0] == 0xef && (byte)file[1] == 0xbb && (byte)file[2] == 0xbf)
+		file += 3;	// (a UTF-8 byte order mark)
 
 	lines = 1;
 	for (i = 0 ; file[i] ; i++)
@@ -137,7 +148,7 @@ void LOC_Init (void)
 			loc_count++;
 		}
 	}
-	qsort (loc_entries, loc_count, sizeof(*loc_entries), LOC_Compare);
+	qsort (loc_entries, loc_count, sizeof(*loc_entries), LOC_CompareSort);
 	Con_Printf ("%i texts in localization/loc_english.txt\n", loc_count);
 }
 
@@ -149,11 +160,17 @@ const char *LOC_GetString (const char *s)
 		return s;
 	want.key = s + 1;
 	found = bsearch (&want, loc_entries, loc_count, sizeof(*loc_entries), LOC_Compare);
-	return found ? found->text : s;
+	if (!found)
+		return s;
+	while (found > loc_entries && !strcmp (found[-1].key, found->key))
+		found--;	// (the file's first)
+	return found->text;
 }
 
 qboolean LOC_HasPlaceholders (const char *s)
 {
+	if (!loc_count)
+		return false;	// (no 2021 data: the text as it is, "{}" and all)
 	for ( ; *s ; s++)
 		if (s[0] == '{' && (s[1] == '}' || (s[1] >= '0' && s[1] <= '9' && s[2] == '}')))
 			return true;

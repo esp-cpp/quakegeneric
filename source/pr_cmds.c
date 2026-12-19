@@ -1537,7 +1537,7 @@ void PF_changelevel (void)
 
 void PF_Fixme (void)
 {
-	PR_RunError ("unimplemented bulitin");
+	PR_RunError ("unimplemented builtin");
 }
 
 /*
@@ -1576,6 +1576,25 @@ void PF_localsound (void)
 	client = &svs.clients[entnum-1];
 	MSG_WriteChar (&client->message, svc_stufftext);
 	MSG_WriteString (&client->message, va("play %s\n", sample));
+}
+
+/*
+==============
+PF_checkplayerexflags, PF_walkpathtogoal
+
+the 2021 release's later QuakeC (from its Update 3: PR_PatchRereleaseBuiltins)
+asks the engine for these: a player's flags of its own (none here) and a path
+to the goal (0, PATH_ERROR: the QuakeC goes on with movetogoal instead)
+==============
+*/
+void PF_checkplayerexflags (void)
+{
+	G_FLOAT(OFS_RETURN) = 0;
+}
+
+void PF_walkpathtogoal (void)
+{
+	G_FLOAT(OFS_RETURN) = 0;
 }
 
 builtin_t pr_builtin[] =
@@ -1669,7 +1688,19 @@ PF_precache_file,
 PF_setspawnparms,
 
 PF_finalefinished,	// float() finaleFinished = #79 (the 2021 release's QuakeC)
-PF_localsound		// void(entity client, string sample) localsound = #80
+PF_localsound,		// void(entity client, string sample) localsound = #80
+PF_Fixme,			// #81-#89: the 2021 release's debug drawing (draw_point,
+PF_Fixme,			// draw_line, draw_arrow, draw_ray, draw_circle,
+PF_Fixme,			// draw_bounds, draw_worldtext, draw_sphere,
+PF_Fixme,			// draw_cylinder)
+PF_Fixme,
+PF_Fixme,
+PF_Fixme,
+PF_Fixme,
+PF_Fixme,
+PF_checkplayerexflags,	// float(entity player) CheckPlayerEXFlags = #90
+PF_walkpathtogoal,		// float(float movedist, vector goal) walkpathtogoal = #91
+PF_Fixme			// #92: the bots' (bot_movetopoint, bot_followentity)
 };
 
 builtin_t *pr_builtins = pr_builtin;

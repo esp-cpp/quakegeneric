@@ -979,6 +979,47 @@ void ED_LoadFromFile (char *data)
 
 /*
 ===============
+PR_PatchRereleaseBuiltins
+
+The 2021 release's progs.dat changed how it calls the engine in its updates:
+Update 1 numbers centerprint, bprint and sprint #90-#92, and from Update 3 its
+own builtins are called by name (#0:ex_finaleFinished, ...). Each such
+function's first_statement becomes the builtin this engine has for it (as
+QuakeSpasm does), so every version of its QuakeC runs.
+===============
+*/
+static const struct
+{
+	char	*name;
+	int		first_statement;	// what the progs has
+	int		builtin;			// what it becomes
+} pr_exbuiltins[] =
+{
+	{"centerprint", -90, -73}, {"bprint", -91, -23}, {"sprint", -92, -24},
+	{"ex_centerprint", 0, -73}, {"ex_bprint", 0, -23}, {"ex_sprint", 0, -24},
+	{"ex_finaleFinished", 0, -79}, {"ex_localsound", 0, -80},
+	{"ex_draw_point", 0, -81}, {"ex_draw_line", 0, -82}, {"ex_draw_arrow", 0, -83},
+	{"ex_draw_ray", 0, -84}, {"ex_draw_circle", 0, -85}, {"ex_draw_bounds", 0, -86},
+	{"ex_draw_worldtext", 0, -87}, {"ex_draw_sphere", 0, -88}, {"ex_draw_cylinder", 0, -89},
+	{"ex_CheckPlayerEXFlags", 0, -90}, {"ex_walkpathtogoal", 0, -91},
+	{"ex_bot_movetopoint", 0, -92}, {"ex_bot_followentity", 0, -92},
+};
+
+static void PR_PatchRereleaseBuiltins (void)
+{
+	dfunction_t	*f;
+	int			i;
+
+	for (i = 0 ; i < sizeof(pr_exbuiltins) / sizeof(pr_exbuiltins[0]) ; i++)
+	{
+		f = ED_FindFunction (pr_exbuiltins[i].name);
+		if (f && f->first_statement == pr_exbuiltins[i].first_statement)
+			f->first_statement = pr_exbuiltins[i].builtin;
+	}
+}
+
+/*
+===============
 PR_LoadProgs
 ===============
 */
@@ -1057,6 +1098,8 @@ void PR_LoadProgs (void)
 
 	for (i=0 ; i<progs->numglobals ; i++)
 		((int *)pr_globals)[i] = LittleLong (((int *)pr_globals)[i]);
+
+	PR_PatchRereleaseBuiltins ();
 }
 
 

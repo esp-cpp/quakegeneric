@@ -132,15 +132,23 @@ QuakeC asks, finaleFinished(), before its ending moves on)
 */
 qboolean SCR_FinaleFinished (void)
 {
-	int		chars;
+	int		chars, l;
 	char	*s;
 
 	if (cls.state != ca_connected || !cl.intermission)
 		return true;
+	// (the characters SCR_DrawCenterString types out: 40 a line at most)
 	chars = 0;
-	for (s = scr_centerstring ; *s ; s++)
-		if (*s != '\n')
-			chars++;
+	for (s = scr_centerstring ; *s ; )
+	{
+		for (l = 0 ; l < 40 && s[l] && s[l] != '\n' ; l++)
+			;
+		chars += l;
+		while (*s && *s != '\n')
+			s++;
+		if (*s)
+			s++;
+	}
 	return scr_printspeed.value * (cl.time - scr_centertime_start) >= chars;
 }
 

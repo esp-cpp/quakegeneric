@@ -359,13 +359,13 @@ static int Mod_Fit (int value, int min, int max, char *what)
 
 static short Mod_BoundMin (float f)
 {
-	f = floor (f);
+	f = floorf (f);
 	return f < -32768 ? -32768 : f > 32767 ? 32767 : (short)f;
 }
 
 static short Mod_BoundMax (float f)
 {
-	f = ceil (f);
+	f = ceilf (f);
 	return f < -32768 ? -32768 : f > 32767 ? 32767 : (short)f;
 }
 
@@ -980,6 +980,9 @@ void Mod_LoadNodes (lump_t *l)
 		for (j=0 ; j<2 ; j++)
 		{
 			p = children[j];
+			// (a BSP2 map's 32-bit indices: within the map's nodes and leafs)
+			if (p >= count || -1 - p >= loadmodel->numleafs)
+				Sys_Error ("Mod_LoadNodes: bad child %i in %s", p, loadmodel->name);
 			if (p >= 0)
 				out->children[j] = loadmodel->nodes + p;
 			else
@@ -1013,6 +1016,10 @@ void Mod_LoadLeafs (lump_t *l)
 	if (l->filelen % size)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
 	count = l->filelen / size;
+	// (a map's visibility is decompressed into buffers of MAX_MAP_LEAFS bits:
+	// Mod_DecompressVis, mod_novis, the server's fatpvs and checkpvs)
+	if (count > MAX_MAP_LEAFS)
+		Sys_Error ("Mod_LoadLeafs: %s has %i leafs, this engine at most %i", loadmodel->name, count, MAX_MAP_LEAFS);
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
 
 	loadmodel->leafs = out;
